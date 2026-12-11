@@ -1,0 +1,42 @@
+# Builds the site and pushes dist/ to the gh-pages branch.
+# Needs Settings > Pages > Source set to "Deploy from a branch", gh-pages, / (root).
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One deploy at a time; let an in-progress deploy finish rather than cancel it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # The preview is served from the repo's Pages path; set this to / at the domain takeover.
+      - run: npm run build
+        env:
+          BASE_PATH: /hagy-chase/
+      # Replace gh-pages with a single commit holding only the build output.
+      - name: Push dist/ to gh-pages
+        working-directory: dist
+        run: |
+          git init -q -b gh-pages
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
